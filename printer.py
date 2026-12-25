@@ -7,7 +7,9 @@ app.py から分離し、保守性を向上させる。
 
 from datetime import datetime
 import os
+import socket
 import sys
+from threading import Lock
 
 # ---------------------------------------------------------------------------
 # 設定
@@ -113,6 +115,27 @@ def _print_linux(data):
     for _ in range(2):
         dev.write(endpoint, data, timeout=5000)
 
+_bluetooth_print_lock = Lock()
+
+
+def _print_bluetooth(data):
+    """Linux: paired Bluetooth Classic printer via RFCOMM."""
+    address = os.environ.get('PRINTER_BT_ADDRESS')
+    if not address:
+        raise RuntimeError('PRINTER_BT_ADDRESS is required for Bluetooth printing')
+    channel = int(os.environ.get('PRINTER_BT_CHANNEL', '1'))
+    if not 1 <= channel <= 30:
+        raise ValueError('PRINTER_BT_CHANNEL must be between 1 and 30')
+
+    with _bluetooth_print_lock, socket.socket(
+        socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM
+    ) as connection:
+        connection.settimeout(8)
+        connection.connect((address, channel))
+        for _ in range(2):
+            connection.sendall(data)
+
+
 # ---------------------------------------------------------------------------
 # メインエントリ
 # ---------------------------------------------------------------------------
@@ -126,6 +149,8 @@ def print_ticket(category, button_text, number, timestamp_str):
         data = _build_escpos_data(category, button_text or '', number, timestamp_str or '', 'cp932')
         if sys.platform == 'win32':
             _print_windows(data)
+        elif os.environ.get('PRINTER_TRANSPORT', 'usb') == 'bluetooth':
+            _print_bluetooth(data)
         else:
             _print_linux(data)
         print(f'[print_ticket] 印刷完了: カテゴリ={category} 番号={number}')

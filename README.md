@@ -55,6 +55,14 @@ docker compose up --build
 | MUNBYN ITPP047P | Windows + WSL 2 + Docker で、修正後にブラウザから発券して実機で印刷を確認。 |
 | 富士通 FP-510 | 今回のUSB処理に差し替えた環境で、実機印刷を確認。漢字は `FS &`（漢字モード有効化）と `FS C 1`（Shift_JIS指定）を追加した状態で正常に印字できたとの報告あり。 |
 
+### Docker から Bluetooth レシートプリンターに印刷（Linux）
+
+1. Ubuntu 側でプリンターとペアリングし、Bluetooth Classic の Serial Port Profile（SPP/RFCOMM）が使えることを確認する。Windows + WSL 2 で試す場合は、USB Bluetooth アダプターを usbipd-win で WSL に渡し、WSL 側でペアリングする。
+2. Compose の `queue` サービスで、`network_mode: host` を設定して既存の `ports` を外す。同じ PC のブラウザから使う場合は `LISTEN_HOST=127.0.0.1` を設定し、`http://localhost:8000` を開く。
+3. `PRINTER_TRANSPORT=bluetooth` と `PRINTER_BT_ADDRESS`（ペアリングしたプリンターの Bluetooth アドレス）を設定する。RFCOMM チャネルは既定で `1`。`PRINTER_BT_CHANNEL` で変更できる。
+
+MUNBYN ITPP047P は WSL 2 の Ubuntu 上でコンテナから直接 Bluetooth 接続し、ブラウザでの発券と実機印刷を確認した。Windows の印刷キューと仮想 COM ポートは使わない。Ubuntu を直接起動した PC での試験は未実施。
+
 ### ローカルで起動（Docker を使わない場合）
 
 ```bash
