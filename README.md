@@ -40,6 +40,21 @@ docker compose up --build
 起動後、ブラウザで `http://localhost:8000` を開くと発券画面が立ち上がる。
 初回起動時に自動でDBを初期化し、データは `data/numbers.db` に保存される。バックアップはこのファイルをコピーするだけ。
 
+### Docker から USB レシートプリンターに印刷
+
+1. プリンターを USB で接続する。Windows + WSL 2 では [Microsoft の USB 接続手順](https://learn.microsoft.com/ja-jp/windows/wsl/connect-usb)に従い、usbipd-win でプリンターを WSL に接続する。Ubuntu を直接起動した PC では、Ubuntu に USB で接続する。
+2. Docker を動かす Linux 側で対象の USB デバイスを確認する。Compose の `queue` サービスの `devices` に対象のデバイスファイル（例 `/dev/bus/usb/001/005`）だけを割り当てる。USB を差し直した場合は、デバイスファイルの番号が変わっていないか確認する。
+3. プリンターの USB 識別子に合わせて Compose の `PRINTER_VID` と `PRINTER_PID` を設定し、コンテナを再作成してテスト発券する。Windows + WSL 2 の USB 直接印刷では、Windows のプリンタードライバーや印刷キューは使用しない。
+
+プリンターが見つからない場合は、Linux 側での USB 認識、Docker のデバイス割り当て、VID/PID を順に確認する。使用中のエラーが出た場合は、ほかのアプリやコンテナが同じプリンターを開いていないか確認する。
+
+文字は CP932 で直接送信する。漢字の印字には、その文字コードを解釈できるプリンターと必要な内蔵フォントが必要。
+
+| 機種 | USB 直接印刷の確認状況 |
+| --- | --- |
+| MUNBYN ITPP047P | Windows + WSL 2 + Docker で、修正後にブラウザから発券して実機で印刷を確認。 |
+| 富士通 FP-510 | 今回のUSB処理に差し替えた環境で、実機印刷を確認。漢字は `FS &`（漢字モード有効化）と `FS C 1`（Shift_JIS指定）を追加した状態で正常に印字できたとの報告あり。 |
+
 ### ローカルで起動（Docker を使わない場合）
 
 ```bash
@@ -126,7 +141,7 @@ graph TD
 - **Language**: Python 3.14
 - **WSGI サーバー**: Waitress
 - **Database**: SQLite（別途DBサーバー不要。接続設定の詳細は [ARCHITECTURE.md §2.4](docs/ARCHITECTURE.md#24-sqlite-接続設定pragma)）
-- **対応プリンター**: MUNBYN POS-80C（VID: `0x04b8` / PID: `0x0e20`・動作確認済み）
+- **USB レシートプリンター**: [確認機種と構成](#docker-から-usb-レシートプリンターに印刷)
 - **ブラウザ**: Chrome / Edge（最新版）
 
 `hub` 以降の技術スタックは [MADO-packages](https://github.com/Memuro-Town/MADO-packages) を参照。

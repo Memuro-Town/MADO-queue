@@ -76,30 +76,42 @@ def _print_windows(data):
 # Linux 印刷
 # ---------------------------------------------------------------------------
 
-_usb_dev = None  # USB デバイスのシングルトン（起動時に一度だけ初期化）
+_usb_dev = None
 
 
 def _get_usb_dev():
-    """USB プリンターデバイスを返す。初回のみ find + set_configuration() を実行する。"""
     global _usb_dev
     if _usb_dev is None:
         import usb.core
+        import usb.util
+
         dev = usb.core.find(idVendor=PRINTER_VID, idProduct=PRINTER_PID)
         if dev is None:
-            raise RuntimeError(
-                f'プリンターが見つかりません (VID={PRINTER_VID:#06x} PID={PRINTER_PID:#06x})'
-            )
-        dev.set_configuration()  # 初回のみ実行（毎回呼ぶとUSBリセットが発生する）
-        _usb_dev = dev
+            raise RuntimeError('USB printer not found')
+        cfg = dev.get_active_configuration()
+        for intf in sorted(cfg, key=lambda item: item.bInterfaceClass != 7):
+            if intf.bAlternateSetting != 0:
+                continue
+            endpoint = next((ep for ep in intf
+                             if usb.util.endpoint_direction(ep.bEndpointAddress) == usb.util.ENDPOINT_OUT
+                             and usb.util.endpoint_type(ep.bmAttributes) == usb.util.ENDPOINT_TYPE_BULK), None)
+            if endpoint is None:
+                continue
+            number = intf.bInterfaceNumber
+            if dev.is_kernel_driver_active(number):
+                dev.detach_kernel_driver(number)
+            usb.util.claim_interface(dev, number)
+            _usb_dev = (dev, endpoint.bEndpointAddress)
+            break
+        else:
+            raise RuntimeError('USB printer Bulk OUT endpoint not found')
     return _usb_dev
 
 
 def _print_linux(data):
-    """Linux: pyusb でUSB直接送信（2枚）"""
-    dev = _get_usb_dev()
+    dev, endpoint = _get_usb_dev()
     for _ in range(2):
-        dev.write(1, data)
-
+        dev.write(endpoint, data, timeout=5000)
 
 # ---------------------------------------------------------------------------
 # メインエントリ
